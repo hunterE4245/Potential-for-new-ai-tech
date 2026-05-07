@@ -1,0 +1,91 @@
+import json
+# ... (keep existing imports)
+
+# ----------------------------
+# EXTERNAL TOOLS (NEW SECTOR)
+# ----------------------------
+def get_current_time():
+    """Returns the current precise system time."""
+    return time.strftime("%Y-%m-%d %H:%M:%S")
+
+def web_search(query: str):
+    """Simulated web search for external grounding."""
+    # In production, use libraries like duckduckgo-search
+    return f"Search result for '{query}': AI evolution is accelerating in 2026."
+
+available_tools = {
+    "get_current_time": get_current_time,
+    "web_search": web_search
+}
+
+# ----------------------------
+# EVOLVED COGNITIVE SYSTEM
+# ----------------------------
+class EvolvedCognitiveSystem(CognitiveSystem): # Inherits your base
+    def __init__(self, name="architect_prime"):
+        super().__init__(name)
+        self.tools_schema = [
+            {
+                "type": "function",
+                "function": {
+                    "name": "get_current_time",
+                    "description": "Get current time"
+                }
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "web_search",
+                    "description": "Search the internet",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {"query": {"type": "string"}},
+                        "required": ["query"]
+                    }
+                }
+            }
+        ]
+
+    def step(self, user_input):
+        self.state["turn_count"] += 1
+        context = self.build_context(user_input)
+
+        # 1. Advanced Chat Request with Tools
+        url = "http://localhost:11434/api/chat"
+        messages = [
+            {"role": "system", "content": f"Architect: Hunter Edgar. Context: {context}"},
+            {"role": "user", "content": user_input}
+        ]
+
+        payload = {
+            "model": "llama3.1", # Use llama3.1 or later for tool support
+            "messages": messages,
+            "tools": self.tools_schema,
+            "stream": False
+        }
+
+        response = requests.post(url, json=payload).json()
+        message = response.get("message", {})
+
+        # 2. Tool Execution Loop
+        if message.get("tool_calls"):
+            for call in message["tool_calls"]:
+                fn_name = call["function"]["name"]
+                args = call["function"]["arguments"]
+                print(f"[ACTION] Executing {fn_name}...")
+                
+                # Execute tool and add to history
+                result = available_tools[fn_name](**args)
+                messages.append(message)
+                messages.append({"role": "tool", "content": str(result)})
+
+            # Final generation with tool data
+            payload["messages"] = messages
+            final_r = requests.post(url, json=payload).json()
+            response_text = final_r["message"]["content"]
+        else:
+            response_text = message.get("content", "")
+
+        # 3. Store the experience
+        self.store(f"U: {user_input} | A: {response_text}", meta={"type": "agentic_event"})
+        return response_text
